@@ -1,0 +1,19 @@
+package com.example.order.domain.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.ToString;
+
+@Builder
+@Getter
+@ToString
+@NoArgsConstructor
+@AllArgsConstructor
+public class ProductResponseDTO {
+    private long id;
+    private String name;
+    private int price;
+    private int stockQty;
+}

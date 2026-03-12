@@ -1,0 +1,127 @@
+name : mas k8s pod deploy
+
+on:
+  # main이라는 브랜치에 push 또는 pull request가 발생했을 때 파이프라인이 동작 
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+
+#내부에 job들은 여러개 있을 수 있음      
+jobs:
+  build-and-deploy: # job의 이름(build-and-deploy는 내가 지은 이름)
+    
+    #runner
+    runs-on: ubuntu-latest # 어떤 환경에서 job이 실행될 것인지(ubuntu-latest, windows-latest, macos-latest)
+    # https://docs.github.com/en/actions/using-github-hosted-runners/about-github-hosted-runners#available-github-hosted-runners-and-hardware-resources
+    steps:
+        # 소스코드 체크아웃
+      - name: Check out github
+        # user는 약속되어 있는 명령어를 가져와 사용하는 것
+        uses: actions/checkout@v2 # github에서 코드를 체크아웃하는 액션
+        # 리눅스 환경에서 kubectl을 설치하기 위한 액션
+      - name : install kubectl
+        uses: azure/setup-kubectl@v3 
+        with:
+          version: 'v1.34.1' # kubectl의 버전
+
+        # aws 인증을 위한 액션(git의 secrets에 작성한 AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY를 사용)
+      - name : aws configure
+        uses: aws-actions/configure-aws-credentials@v1
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-2
+
+      - name: aws eks cluster update
+        run: aws eks update-kubeconfig --region us-east-2 --name lgcns-sglim-cluster
+
+      - name: aws ecr login
+        uses: aws-actions/amazon-ecr-login@v1
+
+      - name : check running infra
+        run: | 
+          kubectl get all -n lgcns
+
+          kubectl wait --for=condition=Ready pod -all -n lgcns --timeout=180s
+
+      # config server
+      - name : configserver image build and push to ecr
+        env:
+          ECR_REGISTRY: 447839931800.dkr.ecr.us-east-2.amazonaws.com
+          ECR_REPOSITORY: config-server
+          IMAGE_TAG: latest
+        run: | 
+          docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG -f ./configserver/Dockerfile ./configserver
+          docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+
+        # config-server-deployment는 configserver-depl.yml의 metadata의 name임
+      - name : eks kubectl configserver
+        run: | 
+          kubectl apply -f ./configserver/k8s/configserver-depl.yml
+          kubectl rollout restart deployment configserver-deployment -n lgcns
+
+      # apigateway
+      - name : apigateway image build and push to ecr
+        env:
+          ECR_REGISTRY: 447839931800.dkr.ecr.us-east-2.amazonaws.com
+          ECR_REPOSITORY: apigateway
+          IMAGE_TAG: latest
+        run: | 
+          docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG -f ./apigateway/Dockerfile ./apigateway
+          docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+
+        # apigateway-deployment는 apigateway-depl.yml의 metadata의 name임
+      - name : eks kubectl apigateway
+        run: | 
+          kubectl apply -f ./apigateway/k8s/apigateway-depl.yml
+          kubectl rollout restart deployment apigateway-deployment -n lgcns
+
+      # user
+      - name : user image build and push to ecr
+        env:
+          ECR_REGISTRY: 447839931800.dkr.ecr.us-east-2.amazonaws.com
+          ECR_REPOSITORY: user-service
+          IMAGE_TAG: latest
+        run: | 
+          docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG -f ./user/Dockerfile ./user
+          docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+
+      - name : eks kubectl user
+        run: | 
+          kubectl apply -f ./user/k8s/user-depl.yml
+          kubectl rollout restart deployment user-deployment -n lgcns
+
+      # product
+      - name : product image build and push to ecr
+        env:
+          ECR_REGISTRY: 447839931800.dkr.ecr.us-east-2.amazonaws.com
+          ECR_REPOSITORY: product-service
+          IMAGE_TAG: latest
+        run: | 
+          docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG -f ./product/Dockerfile ./product
+          docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+
+      - name : eks kubectl product
+        run: | 
+          kubectl apply -f ./product/k8s/product-depl.yml
+          kubectl rollout restart deployment product-deployment -n lgcns
+
+      # order
+      - name : order image build and push to ecr
+        env:
+          ECR_REGISTRY: 447839931800.dkr.ecr.us-east-2.amazonaws.com
+          ECR_REPOSITORY: order-service
+          IMAGE_TAG: latest
+        run: | 
+          docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG -f ./order/Dockerfile ./order
+          docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+
+      - name : eks kubectl order
+        run: | 
+          kubectl apply -f ./order/k8s/order-depl.yml
+          kubectl rollout restart deployment order-deployment -n lgcns
+

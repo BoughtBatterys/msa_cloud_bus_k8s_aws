@@ -1,0 +1,27 @@
+version: '1'
+services:
+
+  zookeeper:
+    image: wurstmeister/zookeeper
+    ports:
+        - "2181:2181"
+
+  kafka:
+    image: wurstmeister/kafka
+    ports:
+      - "9092:9092"
+    environment:
+      # 카프카가 클라이언트에게 자신의 위치를 알려주기 위한 설정
+      # INSIDE 통신을 할 때는 9093, OUTSIDE 통신을 할 때는 9092
+      # 즉, 카프카가 내부 통신을 할 때는 kafka:9093으로 외부 통신을 할 때는 localhost(혹은 다른 호스트):9092로 통신하도록 설정
+      KAFKA_ADVERTISED_LISTENERS: INSIDE://kafka:9093, OUTSIDE://localhost:9092
+      # 각 서비스의 통신방식을 지정(암호화지정 여부)
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INSIDE:PLAINTEXT, OUTSIDE:PLAINTEXT
+      # 카프카가 실제 통신에서 듣고 있는 주소 설정 
+      KAFKA_LISTENERS: INSIDE://0.0.0.0:9093, OUTSIDE://0.0.0.0:9092
+      # zookeeper와의 연결 설정, zookeeper는 카프카 클러스터의 메타데이터를 관리하는 역할을 합니다. 카프카가 zookeeper에 연결할 수 있도록 설정
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      # kafka 서버와 클라이언트 간에 사용할 리스너 정보(내부 통신을 의미) 
+      # kafka server - broker - client 사용할 리스너 정보니까 내부 통신이 되는거다
+      KAFKA_INTER_BROKER_LISTENER_NAME: INSIDE
+

@@ -1,0 +1,16 @@
+{
+    "folders": [
+        {
+            "path": "apigateway"
+        },
+        {
+            "path": "order"
+        },
+        {
+            "path": "product"
+        },
+        {
+            "path": "user"
+        }
+    ]
+}
