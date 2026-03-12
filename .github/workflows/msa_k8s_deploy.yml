@@ -45,8 +45,7 @@ jobs:
       - name : check running infra
         run: | 
           kubectl get all -n lgcns
-
-          kubectl wait --for=condition=Ready pod -all -n lgcns --timeout=180s
+          kubectl wait --for=condition=Ready pods --all -n lgcns --timeout=180s
 
       # config server
       - name : configserver image build and push to ecr
